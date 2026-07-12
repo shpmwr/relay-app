@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: relay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay_dev_password
+      POSTGRES_DB: relay_db
+    # Not published to the host on purpose: the backend reaches this over the
+    # internal Docker network at postgres:5432, so no host port is needed.
+    # If you want to connect an external tool (pgAdmin, DBeaver) directly to
+    # this database, uncomment the two lines below and pick any free host port.
+    # ports:
+    #   - "5555:5432"
+    volumes:
+      - relay_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U relay -d relay_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: relay-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://relay:relay_dev_password@postgres:5432/relay_db
+      JWT_SECRET_KEY: change_this_to_a_long_random_string_in_production
+      # "*" lets you reach the API from other devices on your LAN (e.g. a
+      # phone on the same WiFi) without editing this file. Auth uses a Bearer
+      # token, not cookies, so a wildcard origin is safe here. Restrict this
+      # to your real domain(s) for an internet-facing deployment.
+      CORS_ORIGINS: "*"
+      # Change this for anything beyond local testing (see backend/.env.example
+      # for how to generate one) - and don't lose it, or old messages become unreadable.
+      ENCRYPTION_KEY: fRqpc1gqwx-1nDVLSifK5j14DNdBHjvybGerJCAuGqI=
+      MEDIA_ROOT: /app/media
+    ports:
+      - "8080:8000"
+    volumes:
+      - relay_media:/app/media
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: relay-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    # No VITE_API_URL set here on purpose: the app auto-detects the right
+    # backend host from whatever address you used to load the page (see
+    # frontend/src/api/client.js). That's what makes it work both from
+    # localhost and from another device on your network without editing
+    # any config. Set VITE_API_URL explicitly only if you're pointing this
+    # frontend at a backend on a different host/port than :8080.
+    ports:
+      - "5173:5173"
+
+volumes:
+  relay_pg_data:
+  relay_media:
