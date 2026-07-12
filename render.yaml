@@ -45,3 +45,26 @@ databases:
     plan: free
     databaseName: relay_db
     user: relay
+
+# Optional: host the frontend on Render too instead of Netlify, so
+# everything (frontend + backend + database) lives on one platform.
+# If you'd rather keep using Netlify for the frontend, just ignore/delete
+# this block - it doesn't affect the backend/database services above.
+staticSites:
+  - name: relay-frontend
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    envVars:
+      # REQUIRED manual step, same idea as ENCRYPTION_KEY above: after your
+      # first deploy, open this service's Environment tab and set this to
+      # your actual relay-backend URL from above (e.g.
+      # https://relay-backend-xxxx.onrender.com), then trigger a redeploy -
+      # this value is baked in at build time, so just saving it isn't enough.
+      - key: VITE_API_URL
+        sync: false
+    routes:
+      # Client-side routing (React Router) needs every path to fall back to
+      # index.html, same reason netlify.toml has an equivalent redirect.
+      - type: rewrite
+        source: /*
+        destination: /index.html
